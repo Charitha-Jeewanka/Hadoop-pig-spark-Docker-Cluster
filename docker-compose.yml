@@ -1,0 +1,101 @@
+version: '3.7'
+
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    env_file: 
+      - ./env/hadoop.env
+    ports:
+      - "9870:9870"
+    volumes:
+      - hdfs_namenode:/hadoop/dfs/name
+    networks:
+      hadoop: {}
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    env_file:
+      - ./env/hadoop.env
+    depends_on:
+      - namenode
+    ports:
+      - "9864:9864"
+    volumes:
+      - hdfs_datanode:/hadoop/dfs/data
+    networks:
+      hadoop: {}
+
+  resourcemanager:
+    image: bde2020/hadoop-resourcemanager:2.0.0-hadoop3.2.1-java8
+    container_name: resourcemanager
+    env_file:
+      - ./env/hadoop.env
+    depends_on:
+      - namenode
+    ports:
+      - "8088:8088"
+    networks:
+      hadoop: {}
+
+  nodemanager:
+    image: bde2020/hadoop-nodemanager:2.0.0-hadoop3.2.1-java8
+    container_name: nodemanager
+    env_file:
+      - ./env/hadoop.env
+    depends_on:
+      - resourcemanager
+      - datanode
+    networks:
+      hadoop: {}
+
+  spark-master:
+    image: bde2020/spark-master:3.0.1-hadoop3.2
+    container_name: spark-master
+    environment:
+      - INIT_DAEMON_STEP=setup_spark
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    networks:
+      hadoop: {}
+
+  spark-worker:
+    image: bde2020/spark-worker:3.0.1-hadoop3.2
+    container_name: spark-worker
+    environment:
+      - SPARK_MASTER=spark://spark-master:7077
+    depends_on:
+      - spark-master
+    ports:
+      - "8081:8081"
+    networks:
+      hadoop: {}
+
+  edge:
+    build:
+      context: ./edge
+      dockerfile: Dockerfile
+    container_name: edge
+    tty: true
+    stdin_open: true
+    depends_on:
+      - namenode
+      - datanode
+      - resourcemanager
+      - nodemanager
+      - spark-master
+    volumes:
+      - ./data:/data
+      - ./jobs:/jobs
+    networks:
+      hadoop: {}
+
+volumes:
+  hdfs_namenode:
+  hdfs_datanode:
+
+networks:
+  hadoop:
+    driver: bridge
